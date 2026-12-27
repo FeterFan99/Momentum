@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f5f6ef" id="theme">
+<meta name="color-scheme" content="light dark">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Momentum">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; object-src 'none'; form-action 'none'; base-uri 'none'">
+<title>Momentum – Dein Wochentraining</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" sizes="180x180" href="./touch.png">
+<link rel="icon" href="./icon-192.png">
+<link rel="stylesheet" href="./style.css">
+<script type="module" src="./app.js"></script>
+</head>
+<body>
+<header><div class="wrap row"><div class="brand"><img src="./icon-192.png" width="35" height="35" alt="">Momentum</div><div id="level"></div></div></header>
+<main class="wrap" id="main"><p>Deine Woche wird geladen ...</p><noscript>Bitte aktiviere JavaScript, um Momentum zu nutzen.</noscript></main>
+<nav aria-label="Hauptmenü"><div class="wrap" id="tabs"></div></nav>
+<dialog aria-labelledby="dialogTitle" id="sheet"></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<input type="file" accept=".json,application/json" hidden id="file">
+</body></html>
