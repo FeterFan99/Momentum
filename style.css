@@ -213,3 +213,14 @@ header{padding-bottom:20px;padding-top:24px}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
 button:active:not(:disabled){transform:none}
 }
+
+.sweets{padding:10px 12px 4px}
+.sweetAction{width:100%;min-height:52px;gap:9px;padding:8px 12px;background:#fff0e7;color:#763b24}
+.sweetAction strong{flex:1;text-align:left;font-size:15px;letter-spacing:-.25px}
+.sweetAction span{border-radius:10px;padding:5px 8px;background:#ffffffbd;font-size:13px;white-space:nowrap}
+.sweets .row{min-height:40px;padding:0 4px;gap:4px}
+.sweets .link{flex-shrink:0}
+.sweetHistory{color:var(--rose)}
+:root[data-mode=dark] .sweetAction{color:#ffdccb;background:#4a3027}
+:root[data-mode=dark] .sweetAction span{background:#34221e}
+@media(max-width:355px){.sweetAction{gap:5px;padding:8px}.sweetAction strong{font-size:14px}}

@@ -30,11 +30,11 @@ const starter = [
     ['Hampelmänner (Energie-Kick)', 4, 1, '30 Sekunden in deinem Tempo.', 15],
     ['Einbeinstand (Balance)', 1, 1, 'Eine Minute je Seite, bei Bedarf mit Halt.', 10]
 ];
-export const empty = () => ({ gym: 0, head: 0, steps: null, done: [] });
+export const empty = () => ({ gym: 0, head: 0, steps: null, done: [], sweets: [] });
 export const defaults = () => ({ gym: 1, ideal: 2, head: 2, steps: 9000 });
 
 export function fresh(today = local()) {
-    return { version: 1, start: monday(today), goals: { [monday(today)]: defaults() }, days: {}, catalog: starter.map(([title, c, t, note, xp], i) => ({ id: 'base' + i, title, cat: cats[c], time: times[t], note, xp, kind: i < 5 ? 'Kern' : 'Extra', active: true })), created: false, nudge: null, backup: null, theme: 'auto', reminders: [] };
+    return { version: 2, sweetCost: 5, start: monday(today), goals: { [monday(today)]: defaults() }, days: {}, catalog: starter.map(([title, c, t, note, xp], i) => ({ id: 'base' + i, title, cat: cats[c], time: times[t], note, xp, kind: i < 5 ? 'Kern' : 'Extra', active: true })), created: false, nudge: null, backup: null, theme: 'auto', reminders: [] };
 }
 
 export function goal(s, k) {
@@ -49,7 +49,7 @@ export function goal(s, k) {
 export function setDay(s, k, entry, today) {
     if (!validDate(k) || distance(k, today) < 0 || distance(k, today) > 14)
         throw Error('Datum außerhalb des Bearbeitungszeitraums.');
-    if (!entry.gym && !entry.head && entry.steps === null && !entry.done.length) {
+    if (!entry.gym && !entry.head && entry.steps === null && !entry.done.length && !entry.sweets.length) {
         delete s.days[k];
         return;
     }
@@ -69,9 +69,25 @@ export function toggle(d, c) {
         d.done.splice(i, 1);
 }
 
+// One snapshot per report: later price changes do not alter earlier days.
+export const sweetTotal = d => d.sweets.reduce((sum, value) => sum + value, 0);
+
+export function reportSweet(s, date, today, undo = false) {
+    const day = s.days[date] || empty();
+    const sweets = day.sweets.slice();
+    if (undo) {
+        if (!sweets.length) return;
+        sweets.pop();
+    } else {
+        if (sweets.length >= 200) throw Error('Maximal 200 Meldungen am Tag.');
+        sweets.push(s.sweetCost);
+    }
+    setDay(s, date, { ...day, sweets }, today);
+}
+
 export function week(s, k, today) {
     const start = monday(k), g = goal(s, start), target = g.steps * 7;
-    let gym = 0, head = 0, steps = 0, count = 0, minis = 0, xp = 0;
+    let gym = 0, head = 0, steps = 0, count = 0, minis = 0, xp = 0, sweets = 0, sweetLoss = 0;
     for (let i = 0; i < 7; i++) {
         const date = add(start, i), d = s.days[date];
         if (!d || date > today)
@@ -81,13 +97,15 @@ export function week(s, k, today) {
         steps += d.steps ?? 0;
         count += Number(d.steps !== null);
         minis += d.done.length;
+        sweets += d.sweets.length;
+        sweetLoss += sweetTotal(d);
         xp += 40 * d.gym + 25 * d.head + (d.steps > 0 ? 5 : 0) + (d.steps >= g.steps ? 10 : 0) + d.done.reduce((a, c) => a + c.xp, 0);
     }
     const gaps = [gym < g.gym, head < g.head, steps < target].filter(Boolean).length;
     const close = gaps === 1 && gym >= g.gym - 1 && head >= g.head - 1 && steps * 5 >= target * 4;
     const status = !gaps ? (gym >= g.ideal ? 'Perfekt' : 'Erreicht') : close && minis >= 3 ? 'Gerettet' : start < monday(today) ? 'Verpasst' : 'Offen';
     const bonus = { Perfekt: 120, Erreicht: 75, Gerettet: 30, Offen: 0, Verpasst: 0 }[status];
-    return { start, g, target, gym, head, steps, count, minis, close, gaps, status, bonus, xp: xp + bonus, ok: bonus > 0 };
+    return { start, g, target, gym, head, steps, count, minis, close, gaps, status, bonus, sweets, sweetLoss, xp: xp + bonus - sweetLoss, ok: bonus > 0 };
 }
 
 export function stats(s, today) {
@@ -143,9 +161,10 @@ function list(l, max) {
 }
 
 export function validate(s) {
-    if (s?.version !== 1)
-        throw Error('Unbekannte Backup-Version. Bitte ein Momentum-Backup der Version 1 wählen.');
-    shape(s, 'version start goals days catalog created nudge backup theme reminders');
+    if (s?.version !== 2)
+        throw Error('Unbekannte Backup-Version. Bitte ein Momentum-Backup der Version 1 oder 2 wählen.');
+    shape(s, 'version sweetCost start goals days catalog created nudge backup theme reminders');
+    check(int(s.sweetCost, 0, 100));
     check(validDate(s.start) && dow(s.start) === 0 && obj(s.goals) && Object.hasOwn(s.goals, s.start) && obj(s.days));
     check(['auto', 'light', 'dark'].includes(s.theme) && typeof s.created === 'boolean' && (s.nudge === null || validDate(s.nudge)) && (s.backup === null || validDate(s.backup)));
     for (const [k, g] of Object.entries(s.goals)) {
@@ -158,7 +177,8 @@ export function validate(s) {
         check(text(c.title, 100) && cats.includes(c.cat) && times.includes(c.time) && text(c.note, 300, true) && int(c.xp, 1, 250) && ['Kern', 'Extra', 'Eigen'].includes(c.kind) && typeof c.active === 'boolean' && (c.kind !== 'Eigen' || s.created));
     }
     for (const [k, d] of Object.entries(s.days)) {
-        shape(d, 'gym head steps done');
+        shape(d, 'gym head steps done sweets');
+        check(Array.isArray(d.sweets) && d.sweets.length <= 200 && d.sweets.every(cost => int(cost, 0, 100)));
         check(validDate(k) && k >= s.start && int(d.gym, 0, 30) && int(d.head, 0, 30) && (d.steps === null || int(d.steps, 0, 250000)));
         list(d.done, 1000);
         for (const c of d.done) {
@@ -183,6 +203,17 @@ export function parse(raw) {
     }
     catch {
         throw Error('Keine gültige JSON-Datei. Es wurde nichts geändert.');
+    }
+    // Upgrade existing local installations and imported v1 backups in memory.
+    if (data?.version === 1) {
+        shape(data, 'version start goals days catalog created nudge backup theme reminders');
+        check(obj(data.days));
+        for (const d of Object.values(data.days)) {
+            shape(d, 'gym head steps done');
+            d.sweets = [];
+        }
+        data.sweetCost = 5;
+        data.version = 2;
     }
     return validate(data);
 }

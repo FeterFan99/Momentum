@@ -1,4 +1,4 @@
-import { local, add, distance, dow, monday, iso, empty, fresh, setDay, toggle, stats, week, suggestions, cats, times, parse, repository, LIMIT } from './core.js';
+import { local, add, distance, dow, monday, iso, empty, fresh, setDay, toggle, stats, week, suggestions, cats, times, parse, repository, LIMIT, reportSweet, sweetTotal } from './core.js';
 import { calendar } from './calendar.js';
 import { icon, landscape } from './art.js';
 const $ = id => document.getElementById(id), main = $('main'), sheet = $('sheet');
@@ -10,7 +10,7 @@ const uid = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), n => n.
 const copy = o => JSON.parse(JSON.stringify(o));
 const range = m => short(m) + ' – ' + short(add(m, 6));
 const fmt = k => 'KW ' + iso(k).week + ' · ' + range(monday(k));
-const pct = (a, b) => Math.min(100, 100 * a / b);
+const pct = (a, b) => Math.max(0, Math.min(100, 100 * a / b));
 const badge = status => `<span class="badge ${status}">${status}</span>`;
 const progress = (a, b) => `<div class="meter"><i style="width:${pct(a, b)}%"></i></div>`;
 const btn = (action, contents, cl = '', label = '', value = '', disabled = false) => `<button type="button" data-do="${action}" data-v="${safe(value)}" class="${cl}" ${label ? `aria-label="${safe(label)}" title="${safe(label)}"` : ''} ${disabled ? 'disabled' : ''}>${contents}</button>`;
@@ -78,7 +78,7 @@ function record(fn, msg) {
 }
 
 function levelInfo() {
-    open('Dein Fortschritt', `<div class="statblock"><b>Level ${S.level} · ${num(S.xp)} XP</b>${progress(S.rest, S.next)}<p>Noch ${num(S.next - S.rest)} XP bis Level ${S.level + 1}.</p></div><h3>So sammelst du XP</h3>${[['Gym', 40], ['Headspace', 25], ['Schritte eingetragen (> 0)', 5], ['Tagesziel Schritte', 10], ['Erste eigene Challenge', 30], ['Woche gerettet', 30], ['Woche erreicht', 75], ['Woche perfekt', 120]].map(([a, b]) => `<div class="line row"><span>${a}</span><b>+${b}</b></div>`).join('')}<p>Challenges zählen einmal pro Tag mit dem damaligen XP-Wert. Pro Woche zählt nur der beste erreichte Wochenbonus. Korrekturen berechnen alles neu.</p>`);
+    open('Dein Fortschritt', `<div class="statblock"><b>Level ${S.level} · ${num(S.xp)} XP</b>${progress(S.rest, S.next)}<p>Noch ${num(S.next - S.rest)} XP bis Level ${S.level + 1}.</p></div><h3>So sammelst du XP</h3>${[['Gym', 40], ['Headspace', 25], ['Schritte eingetragen (> 0)', 5], ['Tagesziel Schritte', 10], ['Erste eigene Challenge', 30], ['Woche gerettet', 30], ['Woche erreicht', 75], ['Woche perfekt', 120]].map(([a, b]) => `<div class="line row"><span>${a}</span><b>+${b}</b></div>`).join('')}<div class="line row"><span>Süßigkeiten pro Meldung</span><b>${loss(state.sweetCost)}</b></div><p>Der XP-Stand kann unter null sinken. Dein Level ist mindestens 1. Meldungen beeinflussen weder Ziele noch Streak.</p><p>Challenges zählen einmal pro Tag mit dem damaligen XP-Wert. Pro Woche zählt nur der beste erreichte Wochenbonus. Korrekturen berechnen alles neu.</p>`);
 }
 
 function rules() {
@@ -88,7 +88,7 @@ function rules() {
 function dateChoose() {
     open('Tag auswählen', `<p>Du kannst heute und die letzten 14 Tage bearbeiten.</p>${Array.from({ length: 15 }, (_, i) => {
         const k = add(today, -i), d = state.days[k];
-        return btn('choose', `<strong>${!i ? 'Heute' : dateLabel(k)}</strong><small>${d ? `${d.gym} Gym · ${d.head} HS · ${d.steps === null ? '–' : num(d.steps)} · ${d.done.length} Minis` : 'Kein Eintrag'}</small>`, 'pick row ' + (k === sel ? 'selected' : ''), '', k);
+        return btn('choose', `<strong>${!i ? 'Heute' : dateLabel(k)}</strong><small>${d ? `${d.gym} Gym · ${d.head} HS · ${d.steps === null ? '–' : num(d.steps)} · ${d.done.length} Minis · ${d.sweets.length}× genascht` : 'Kein Eintrag'}</small>`, 'pick row ' + (k === sel ? 'selected' : ''), '', k);
     }).join('')}`);
 }
 
@@ -121,6 +121,16 @@ function challengeRow(c, done = false, manage = false) {
     return `<div class="challenge ${done ? 'done' : ''}">${btn('toggle', icon('check', 18), 'tick', done ? 'Zurücknehmen: ' + c.title : 'Abhaken: ' + c.title, c.id, !done && !c.active)}<div class="grow"><strong>${safe(c.title)}</strong>${c.note ? `<small>${safe(c.note)}</small>` : ''}<div class="tags"><span class="points">+${done ? (day().done.find(x => x.id === c.id)?.xp ?? c.xp) : c.xp} XP</span>${c.cat ? `<span>${icon(ico, 14)}${safe(c.cat)}</span><span>${safe(c.time)}</span>` : ''}${manage ? `<span>${safe(c.kind)}</span>` : ''}</div></div>${manage ? btn('edit', icon('edit', 18), 'plain', 'Bearbeiten: ' + c.title, c.id) : ''}</div>`;
 }
 
+const loss = value => value ? `−${num(value)} XP` : '0 XP';
+function sweetsCard(d, w) {
+    const candy = `<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><g transform="rotate(-35 12 12)"><circle cx="12" cy="12" r="5.6"/><path d="M6.4 12 1 8v8zM17.6 12 23 8v8zM10 7q-2 5 0 10M14 7q-2 5 0 10"/></g></svg>`;
+    const undo = d.sweets.length ? btn('undoSweet', 'Rückgängig', 'link', 'Letzte Meldung für ' + dayTitle() + ' zurücknehmen') : '';
+    return `<div class="card sweets">
+      ${btn('sweet', `${candy}<strong>Süßigkeiten melden</strong><span>${loss(state.sweetCost)}</span>`, 'sweetAction')}
+      <div class="row"><small>${dayTitle()}: <b>${d.sweets.length}×</b> · ${sel===today?'Diese Woche':'Woche'}: <b>${w.sweets}×</b> (${loss(w.sweetLoss)})</small>${undo}</div>
+    </div>`;
+}
+
 function home() {
     const d = day(), m = monday(sel), w = S.weeks.find(v => v.start === m) || week(state, sel, today), g = w.g, missing = Math.max(0, w.target - w.steps);
     const pool = suggestions(state, sel, new Date().getHours(), offset);
@@ -131,7 +141,7 @@ function home() {
  ${goalRow('gym', 'Gym', w.gym, g.ideal, `Mind. ${g.gym} · ${dayTitle()}: ${d.gym}`, 'mint', w.gym >= g.gym)}
  ${goalRow('head', 'Headspace', w.head, g.head, `${dayTitle()}: ${d.head}`, 'lilac', w.head >= g.head)}
  ${goalRow('steps', 'Schritte', w.steps, w.target, `${dayTitle()}: ${d.steps === null ? '–' : num(d.steps)} · ${w.count}/7 Tage`, 'peach', !missing)}
- <div class="row foot"><small>${missing ? 'Noch ' + num(missing) + ' Schritte' : 'Schrittziel erreicht'} · Ø ${num(Math.round(w.steps / 7))}/${num(g.steps)} pro Tag</small>${btn('log', 'Korrigieren', 'link')}</div></div>${rescue(w)}</section>
+ <div class="row foot"><small>${missing ? 'Noch ' + num(missing) + ' Schritte' : 'Schrittziel erreicht'} · Ø ${num(Math.round(w.steps / 7))}/${num(g.steps)} pro Tag</small>${btn('log', 'Korrigieren', 'link')}</div></div>${sweetsCard(d, w)}${rescue(w)}</section>
  <section><div class="row heading"><h2>Mini-Challenges</h2>${available > 3 ? btn('swap', icon('swap', 18) + ' Tauschen', 'link') : ''}</div>
  <div class="card">${pool.map(c => challengeRow(c)).join('') || `<div class="empty"><b>${d.done.length ? 'Alles abgehakt!' : 'Zeit für deine eigene Idee.'}</b>${btn('new', 'Challenge anlegen', 'link')}</div>`}${btn('catalog', 'Alle Challenges ' + icon('right', 17), 'all')}</div>
  ${d.done.length ? `<details class="card"><summary>Erledigt · ${d.done.length}</summary>${d.done.map(c => challengeRow(c, true)).join('')}</details>` : ''}
@@ -171,10 +181,10 @@ function history() {
  <div class="card inset"><div class="row">${btn('older', icon('left'), 'plain', 'Ältere Wochen', '', cut <= 52)}<strong>${block[0].start.split('-').reverse().join('.')} – ${add(block.at(-1).start, 6).split('-').reverse().join('.')}</strong>${btn('newer', icon('right'), 'plain', 'Neuere Wochen', '', !yearOffset)}</div>
  <div class="grid">${block.map(v => btn('focus', `<span class="${v.status} ${w.start === v.start ? 'current' : ''}">${iso(v.start).week}</span>`, '', fmt(v.start) + ' ' + v.status, v.start)).join('')}</div><div class="legend">${['Perfekt', 'Erreicht', 'Gerettet', 'Verpasst', 'Offen'].map(badge).join('')}</div>
  <h3>Wochenschritte</h3><small>Bis zu 12 Wochen im Ausschnitt · Strich = Wochenziel</small><div class="bars">${bars.map(v => btn('focus', `<span><i style="height:${pct(v.steps, max)}%"></i><em style="bottom:${pct(v.target, max)}%"></em></span><small>${iso(v.start).week}</small>`, v.start === w.start ? 'on' : '', fmt(v.start) + ' ' + num(v.steps) + ' Schritte', v.start)).join('')}</div></div>
- <section class="card inset"><div class="row"><strong>${fmt(w.start)}${add(w.start, 6).slice(0, 4)}</strong>${badge(w.status)}</div><p>${w.gym} Gym · ${w.head} Headspace · ${w.minis} Minis<br>${num(w.steps)} Schritte · Ø ${num(Math.round(w.steps / 7))}/Tag · ${num(w.xp)} XP</p><small>Ziel: ${w.g.gym}/${w.g.ideal} Gym, ${w.g.head} Headspace, ${num(w.target)} Schritte</small>
+ <section class="card inset"><div class="row"><strong>${fmt(w.start)}${add(w.start, 6).slice(0, 4)}</strong>${badge(w.status)}</div><p>${w.gym} Gym · ${w.head} Headspace · ${w.minis} Minis<br>${num(w.steps)} Schritte · Ø ${num(Math.round(w.steps / 7))}/Tag · ${num(w.xp)} XP<br>Süßigkeiten: ${w.sweets}× · ${loss(w.sweetLoss)}</p><small>Ziel: ${w.g.gym}/${w.g.ideal} Gym, ${w.g.head} Headspace, ${num(w.target)} Schritte</small>
  ${dayNames.map((n, i) => {
         const k = add(w.start, i), d = state.days[k], locked = k > today || k < add(today, -14);
-        return `<div class="line row"><div class="grow"><b>${n} ${short(k)}</b><small>${d ? `${d.gym} Gym · ${d.head} HS · ${d.steps === null ? '–' : num(d.steps)} Schritte` : '–'}</small>${d?.done.length ? `<small>${d.done.map(c => safe(c.title)).join(', ')}</small>` : ''}</div>${!locked ? btn('choose', icon('edit', 17), 'plain', dateLabel(k) + ' bearbeiten', k) : ''}</div>`;
+        return `<div class="line row"><div class="grow"><b>${n} ${short(k)}</b><small>${d ? `${d.gym} Gym · ${d.head} HS · ${d.steps === null ? '–' : num(d.steps)} Schritte` : '–'}</small>${d?.sweets.length ? `<small class="sweetHistory">Süßigkeiten: ${d.sweets.length}× · ${loss(sweetTotal(d))}</small>` : ''}${d?.done.length ? `<small>${d.done.map(c => safe(c.title)).join(', ')}</small>` : ''}</div>${!locked ? btn('choose', icon('edit', 17), 'plain', dateLabel(k) + ' bearbeiten', k) : ''}</div>`;
     }).join('')}</section>`;
 }
 
@@ -183,6 +193,8 @@ function settings() {
     return `<div class="title"><h1>Einstellungen</h1></div><div class="columns"><section>
  <div class="card inset"><h2>Wochenziele</h2><p>Änderungen gelten ab dieser Woche. Abgeschlossene Wochen behalten ihre Ziele.</p>
  <form id="goals"><div class="pair">${field('gym', 'Gym · Minimum', g.gym, 1, 21)}${field('ideal', 'Gym · Ideal', g.ideal, 1, 21)}</div>${field('head', 'Headspace pro Woche', g.head, 1, 21)}${field('steps', 'Schritte pro Tag', g.steps, 1, 100000)}${saveButton('Ziele speichern')}</form>${btn('rules', 'Streak & Rettung erklärt', 'link')}</div>
+ <div class="card inset"><h2>Süßigkeiten</h2>
+ <form id="sweetSettings">${field('cost', 'XP-Abzug pro Meldung', state.sweetCost, 0, 100)}<small>0 bis 100 XP. Mit 0 zählst du nur die Meldungen. Neue Werte gelten nur für neue Einträge. Der Streak bleibt unverändert.</small>${saveButton('Abzug speichern')}</form></div>
  <div class="card inset"><h2>Darstellung</h2><div class="seg">${['System', 'Hell', 'Dunkel'].map((v, i) => {
         const id = ['auto', 'light', 'dark'][i];
         return btn('theme', v, state.theme === id ? 'chosen' : '', '', id);
@@ -328,6 +340,15 @@ function onClick(a, v) {
         case 'next':
             choose(add(sel, 7) > today ? today : add(sel, 7));
             break;
+        case 'sweet':
+        case 'undoSweet': {
+            const undo = a === 'undoSweet';
+            if (undo && !day().sweets.length) break;
+            const amount = undo ? day().sweets.at(-1) : state.sweetCost;
+            change(s => reportSweet(s, sel, today, undo));
+            toast((undo ? 'Meldung entfernt' : 'Süßigkeiten erfasst') + ' · ' + (undo && amount ? '+' + amount + ' XP' : loss(amount)));
+            break;
+        }
         case 'plus':
             record(d => d[v]++, v === 'gym' ? 'Stark trainiert!' : 'Zeit für dich!');
             break;
@@ -450,6 +471,9 @@ document.addEventListener('submit', e => {
     const f = e.target, fd = new FormData(f), v = Object.fromEntries(fd), id = f.dataset.id;
     try {
         switch (f.id) {
+            case 'sweetSettings':
+                change(s => s.sweetCost = +v.cost, 'XP-Abzug gespeichert');
+                break;
             case 'goals':
                 if (+v.ideal < +v.gym)
                     throw Error('Das Gym-Ideal muss mindestens dem Minimum entsprechen.');
