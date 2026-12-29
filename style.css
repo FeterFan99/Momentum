@@ -224,3 +224,31 @@ button:active:not(:disabled){transform:none}
 :root[data-mode=dark] .sweetAction{color:#ffdccb;background:#4a3027}
 :root[data-mode=dark] .sweetAction span{background:#34221e}
 @media(max-width:355px){.sweetAction{gap:5px;padding:8px}.sweetAction strong{font-size:14px}}
+
+/* Endurance: quick entry, session editor and weekly breakdown. */
+.sportCard{padding:15px}
+.sportCard h2{font-size:17px}
+.sportCard>.row>small{text-align:right;font-variant-numeric:tabular-nums}
+.sportPick,.minutePick{display:grid;gap:7px;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:12px}
+.sportPick button{padding:11px 2px;flex-direction:column;font-size:13px;gap:6px;min-width:0;overflow-wrap:anywhere}
+.sport-run{background:#e2f3dc;color:#235638}
+.sport-bike{background:#f0e9ff;color:#5b4284}
+.sport-swim{background:#dff1ff;color:#195675}
+:root[data-mode=dark] .sport-run{background:#274831;color:#c3efb8}
+:root[data-mode=dark] .sport-bike{background:#3e3558;color:#e2d4ff}
+:root[data-mode=dark] .sport-swim{background:#203f52;color:#b1dffc}
+.sportDay{padding:13px 0 7px;font-size:13px;color:var(--accent)}
+.sportEntry{display:grid;width:100%;grid-template-columns:minmax(0,1fr) auto 18px;font-size:13px;gap:10px;border-radius:0;border-top:1px solid var(--line);padding:6px 0;text-align:left}
+.sportEntry b,.sportWeek small:last-child{white-space:nowrap;font-variant-numeric:tabular-nums}
+.sportEntry svg,.sportHistory{color:var(--accent)}
+.rideMode{width:100%;margin:0}
+.rideMode legend{padding:0;margin:0}
+.rideMode .seg{margin:5px 0 10px}
+.minutePick{grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin-top:10px}
+.minutePick button{font-size:13px;background:var(--soft);padding:0 2px;min-width:0}
+.minutePick .chosen{background:var(--lime);color:#17332c}
+.sportPreview,.sportWeek{background:var(--soft);border-radius:14px;padding:13px;margin:15px 0 10px;font-size:14px}
+.sportPreview b{color:var(--accent);text-align:right}
+.sportPreview small,.sportWeek .row+.row{margin-top:6px}
+.sportWeek .row:first-child{flex-wrap:wrap}
+@media(max-width:360px){.sportPick button,.minutePick button{font-size:12px}.sportCard{padding:12px}.sportPick{gap:4px}.sportPreview .row{flex-wrap:wrap}}

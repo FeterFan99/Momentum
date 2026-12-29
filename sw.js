@@ -1,5 +1,5 @@
 // Change VERSION on every release. Cache only this installation's static files.
-const VERSION = '1.1.0', PREFIX = 'momentum:' + self.registration.scope + '|', CACHE = PREFIX + VERSION;
+const VERSION = '1.2.0', PREFIX = 'momentum:' + self.registration.scope + '|', CACHE = PREFIX + VERSION;
 const url = p => new URL(p, self.registration.scope).href;
 const shell = ['./', 'index.html', 'style.css', 'app.js', 'core.js', 'calendar.js', 'art.js', 'manifest.webmanifest', 'touch.png', 'icon-192.png', 'icon-512.png'].map(url);
 self.addEventListener('install', e => e.waitUntil((async () => {

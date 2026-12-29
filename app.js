@@ -1,4 +1,4 @@
-import { local, add, distance, dow, monday, iso, empty, fresh, setDay, toggle, stats, week, suggestions, cats, times, parse, repository, LIMIT, reportSweet, sweetTotal } from './core.js';
+import { local, add, distance, dow, monday, iso, empty, fresh, setDay, toggle, stats, week, suggestions, cats, times, parse, repository, LIMIT, reportSweet, sweetTotal, sports, trainingSummary, reviseSession } from './core.js';
 import { calendar } from './calendar.js';
 import { icon, landscape } from './art.js';
 const $ = id => document.getElementById(id), main = $('main'), sheet = $('sheet');
@@ -78,7 +78,7 @@ function record(fn, msg) {
 }
 
 function levelInfo() {
-    open('Dein Fortschritt', `<div class="statblock"><b>Level ${S.level} · ${num(S.xp)} XP</b>${progress(S.rest, S.next)}<p>Noch ${num(S.next - S.rest)} XP bis Level ${S.level + 1}.</p></div><h3>So sammelst du XP</h3>${[['Gym', 40], ['Headspace', 25], ['Schritte eingetragen (> 0)', 5], ['Tagesziel Schritte', 10], ['Erste eigene Challenge', 30], ['Woche gerettet', 30], ['Woche erreicht', 75], ['Woche perfekt', 120]].map(([a, b]) => `<div class="line row"><span>${a}</span><b>+${b}</b></div>`).join('')}<div class="line row"><span>Süßigkeiten pro Meldung</span><b>${loss(state.sweetCost)}</b></div><p>Der XP-Stand kann unter null sinken. Dein Level ist mindestens 1. Meldungen beeinflussen weder Ziele noch Streak.</p><p>Challenges zählen einmal pro Tag mit dem damaligen XP-Wert. Pro Woche zählt nur der beste erreichte Wochenbonus. Korrekturen berechnen alles neu.</p>`);
+    open('Dein Fortschritt', `<div class="statblock"><b>Level ${S.level} · ${num(S.xp)} XP</b>${progress(S.rest, S.next)}<p>Noch ${num(S.next - S.rest)} XP bis Level ${S.level + 1}.</p></div><h3>So sammelst du XP</h3>${[['Gym', 40], ['Headspace', 25], ...Object.values(sports).map(x => [x.label+' (10 Min.)', x.perTen]), ['Schritte eingetragen (> 0)', 5], ['Tagesziel Schritte', 10], ['Erste eigene Challenge', 30], ['Woche gerettet', 30], ['Woche erreicht', 75], ['Woche perfekt', 120]].map(([a, b]) => `<div class="line row"><span>${a}</span><b>+${b}</b></div>`).join('')}<div class="line row"><span>Süßigkeiten pro Meldung</span><b>${loss(state.sweetCost)}</b></div><p>Der XP-Stand kann unter null sinken. Dein Level ist mindestens 1. Meldungen beeinflussen weder Ziele noch Streak.</p><p>Challenges zählen einmal pro Tag mit dem damaligen XP-Wert. Pro Woche zählt nur der beste erreichte Wochenbonus. Korrekturen berechnen alles neu.</p>`);
 }
 
 function rules() {
@@ -88,7 +88,7 @@ function rules() {
 function dateChoose() {
     open('Tag auswählen', `<p>Du kannst heute und die letzten 14 Tage bearbeiten.</p>${Array.from({ length: 15 }, (_, i) => {
         const k = add(today, -i), d = state.days[k];
-        return btn('choose', `<strong>${!i ? 'Heute' : dateLabel(k)}</strong><small>${d ? `${d.gym} Gym · ${d.head} HS · ${d.steps === null ? '–' : num(d.steps)} · ${d.done.length} Minis · ${d.sweets.length}× genascht` : 'Kein Eintrag'}</small>`, 'pick row ' + (k === sel ? 'selected' : ''), '', k);
+        return btn('choose', `<strong>${!i ? 'Heute' : dateLabel(k)}</strong><small>${d ? `${d.gym} Gym · ${d.head} HS · ${d.steps === null ? '–' : num(d.steps)} · ${d.done.length} Minis · ${d.sweets.length}× genascht${d.sessions.length ? ' · ' + trainingSummary(d.sessions).minutes + ' Min. Sport' : ''}` : 'Kein Eintrag'}</small>`, 'pick row ' + (k === sel ? 'selected' : ''), '', k);
     }).join('')}`);
 }
 
@@ -131,6 +131,76 @@ function sweetsCard(d, w) {
     </div>`;
 }
 
+const sportArt = {
+    run: '<circle cx="15.8" cy="4" r="1.8"/><path d="m5 11 3-4 5 1 3.5 4H21m-8-4-3 6 5 2 1 5M3 19l4-1 3-4"/>',
+    bike: '<circle cx="5.5" cy="16" r="4"/><circle cx="18.5" cy="16" r="4"/><path d="m5.5 16 4-8h6l3 8M9.5 8l3 8h-7m7 0 3-8-1-3H18M7 6h3"/>',
+    swim: '<circle cx="17.5" cy="9.5" r="2"/><path d="m3.5 14 8-6-3-3 5-2m-2 5 4 5M2 15q2.5 2.5 5 0 2.5-2.5 5 0t5 0 5 0M2 20q2.5 2.5 5 0 2.5-2.5 5 0t5 0 5 0"/>'
+};
+const sportIcon = kind => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${sportArt[kind === 'ride' || kind === 'city' ? 'bike' : kind]}</svg>`;
+const sportName = type => type === 'city' || type === 'ride' ? 'Radfahren' : sports[type].label;
+const xpText = n => (n > 0 ? '+' : '') + num(n) + ' XP';
+const sportLabels = t => Object.entries(t.byType).filter(([,v])=>v.minutes).map(([k,v])=>sports[k].label + ': ' + v.minutes + ' Min.');
+
+function sportCard(d, w) {
+    const daily = trainingSummary(d.sessions);
+    const actions = [['run','Joggen'],['bike','Radfahren'],['swim','Schwimmen']];
+    return `<div class="card sportCard">
+        <div class="row"><h2>Ausdauer</h2><small>Woche: ${num(w.training.minutes)} Min. · ${xpText(w.training.xp)}</small></div>
+        <div class="sportPick">${actions.map(([k,label]) => btn('addSport', sportIcon(k) + label, 'sport-'+k, label+' eintragen', k)).join('')}</div>
+        ${d.sessions.length ? `<div class="row sportDay"><small>${dayTitle()} · ${daily.minutes} Min.</small><b>${xpText(daily.xp)}</b></div>` : ''}
+        ${d.sessions.map((x,i) => btn('editSport', `<span>${sports[x.type].label}</span><b>${x.minutes} Min.</b>${icon('edit',16)}`, 'sportEntry', sports[x.type].label+' '+x.minutes+' Minuten bearbeiten', i)).join('')}
+    </div>`;
+}
+function historySports(t) {
+    if (!t.minutes) return '';
+    return `<div class="sportWeek"><div class="row"><strong>Ausdauer</strong><b>${num(t.minutes)} Min. · ${xpText(t.xp)}</b></div>${Object.entries(t.byType).filter(([,v])=>v.minutes).map(([k,v])=>`<div class="row"><small>${sports[k].label}</small><small>${num(v.minutes)} Min. · ${xpText(v.xp)}</small></div>`).join('')}</div>`;
+}
+function sportEditor(type, index = -1) {
+    const prior = day().sessions[index];
+    const cycling = type === 'ride' || type === 'city';
+    const modes = cycling ? `<fieldset class="rideMode"><legend>Wie bist du gefahren?</legend><div class="seg">${['ride','city'].map(k => btn('rideMode', k==='ride'?'Sportlich':'In der Stadt', '', '', k)).join('')}</div></fieldset>` : '';
+    open(sportName(type) + ' · ' + dayTitle(), `<form id="sessionForm" data-sport="${type}" data-index="${index}">
+        ${modes}
+        <label for="sportMinutes">Dauer in Minuten</label>
+        <input type="number" inputmode="numeric" name="minutes" id="sportMinutes" required min="1" max="1440" step="1" value="${prior?.minutes ?? 30}">
+        <div class="minutePick">${[15,30,45,60].map(n => btn('duration', n+' Min.', '', n+' Minuten', n)).join('')}</div>
+        <div class="sportPreview" aria-live="polite"><div class="row"><span id="sportRate"></span><b id="sportAward"></b></div><small id="sportNote"></small></div>
+        <small>Je Sportart und Tag werden die Minuten zusammengezählt und die XP auf ganze Punkte gerundet. Die Wochenziele bleiben gleich.</small>
+        ${saveButton(prior ? 'Änderung speichern' : 'Einheit speichern')}
+        ${prior ? btn('removeSport','Einheit löschen','danger full','',index) : ''}
+    </form>`);
+    previewSession();
+}
+function draftSessions() {
+    const form = $('sessionForm');
+    const minutes = Number($('sportMinutes').value);
+    if (!Number.isInteger(minutes) || minutes < 1 || minutes > 1440) throw Error('Bitte 1 bis 1.440 ganze Minuten eingeben.');
+    return reviseSession(day().sessions, Number(form.dataset.index), {type: form.dataset.sport, minutes});
+}
+function previewSession() {
+    const form = $('sessionForm'), type = form.dataset.sport;
+    const editing = Number(form.dataset.index) !== -1;
+    for (const b of form.querySelectorAll('[data-do="rideMode"], [data-do="duration"]')) {
+        const selected = b.dataset.do === 'rideMode' ? b.dataset.v === type : Number(b.dataset.v) === Number($('sportMinutes').value);
+        b.classList.toggle('chosen', selected);
+        b.setAttribute('aria-pressed', String(selected));
+    }
+    $('sportRate').textContent = sports[type].perTen + ' XP je 10 Min.';
+    const submit = form.querySelector('button[type="submit"]');
+    try {
+        const preview = trainingSummary(draftSessions());
+        const delta = preview.xp - trainingSummary(day().sessions).xp;
+        $('sportAward').textContent = (editing ? 'Änderung: ' : '') + xpText(delta);
+        $('sportNote').textContent = `Danach am ${short(sel)}: ${num(preview.minutes)} Min. Ausdauer · ${xpText(preview.xp)}`;
+        submit.disabled = false;
+    } catch (e) {
+        $('sportAward').textContent = '';
+        $('sportNote').textContent = e.message;
+        submit.disabled = true;
+    }
+}
+document.addEventListener('input', e => { if (e.target.id === 'sportMinutes') previewSession(); });
+
 function home() {
     const d = day(), m = monday(sel), w = S.weeks.find(v => v.start === m) || week(state, sel, today), g = w.g, missing = Math.max(0, w.target - w.steps);
     const pool = suggestions(state, sel, new Date().getHours(), offset);
@@ -141,7 +211,7 @@ function home() {
  ${goalRow('gym', 'Gym', w.gym, g.ideal, `Mind. ${g.gym} · ${dayTitle()}: ${d.gym}`, 'mint', w.gym >= g.gym)}
  ${goalRow('head', 'Headspace', w.head, g.head, `${dayTitle()}: ${d.head}`, 'lilac', w.head >= g.head)}
  ${goalRow('steps', 'Schritte', w.steps, w.target, `${dayTitle()}: ${d.steps === null ? '–' : num(d.steps)} · ${w.count}/7 Tage`, 'peach', !missing)}
- <div class="row foot"><small>${missing ? 'Noch ' + num(missing) + ' Schritte' : 'Schrittziel erreicht'} · Ø ${num(Math.round(w.steps / 7))}/${num(g.steps)} pro Tag</small>${btn('log', 'Korrigieren', 'link')}</div></div>${sweetsCard(d, w)}${rescue(w)}</section>
+ <div class="row foot"><small>${missing ? 'Noch ' + num(missing) + ' Schritte' : 'Schrittziel erreicht'} · Ø ${num(Math.round(w.steps / 7))}/${num(g.steps)} pro Tag</small>${btn('log', 'Korrigieren', 'link')}</div></div>${sportCard(d, w)}${sweetsCard(d, w)}${rescue(w)}</section>
  <section><div class="row heading"><h2>Mini-Challenges</h2>${available > 3 ? btn('swap', icon('swap', 18) + ' Tauschen', 'link') : ''}</div>
  <div class="card">${pool.map(c => challengeRow(c)).join('') || `<div class="empty"><b>${d.done.length ? 'Alles abgehakt!' : 'Zeit für deine eigene Idee.'}</b>${btn('new', 'Challenge anlegen', 'link')}</div>`}${btn('catalog', 'Alle Challenges ' + icon('right', 17), 'all')}</div>
  ${d.done.length ? `<details class="card"><summary>Erledigt · ${d.done.length}</summary>${d.done.map(c => challengeRow(c, true)).join('')}</details>` : ''}
@@ -182,9 +252,10 @@ function history() {
  <div class="grid">${block.map(v => btn('focus', `<span class="${v.status} ${w.start === v.start ? 'current' : ''}">${iso(v.start).week}</span>`, '', fmt(v.start) + ' ' + v.status, v.start)).join('')}</div><div class="legend">${['Perfekt', 'Erreicht', 'Gerettet', 'Verpasst', 'Offen'].map(badge).join('')}</div>
  <h3>Wochenschritte</h3><small>Bis zu 12 Wochen im Ausschnitt · Strich = Wochenziel</small><div class="bars">${bars.map(v => btn('focus', `<span><i style="height:${pct(v.steps, max)}%"></i><em style="bottom:${pct(v.target, max)}%"></em></span><small>${iso(v.start).week}</small>`, v.start === w.start ? 'on' : '', fmt(v.start) + ' ' + num(v.steps) + ' Schritte', v.start)).join('')}</div></div>
  <section class="card inset"><div class="row"><strong>${fmt(w.start)}${add(w.start, 6).slice(0, 4)}</strong>${badge(w.status)}</div><p>${w.gym} Gym · ${w.head} Headspace · ${w.minis} Minis<br>${num(w.steps)} Schritte · Ø ${num(Math.round(w.steps / 7))}/Tag · ${num(w.xp)} XP<br>Süßigkeiten: ${w.sweets}× · ${loss(w.sweetLoss)}</p><small>Ziel: ${w.g.gym}/${w.g.ideal} Gym, ${w.g.head} Headspace, ${num(w.target)} Schritte</small>
+ ${historySports(w.training)}
  ${dayNames.map((n, i) => {
         const k = add(w.start, i), d = state.days[k], locked = k > today || k < add(today, -14);
-        return `<div class="line row"><div class="grow"><b>${n} ${short(k)}</b><small>${d ? `${d.gym} Gym · ${d.head} HS · ${d.steps === null ? '–' : num(d.steps)} Schritte` : '–'}</small>${d?.sweets.length ? `<small class="sweetHistory">Süßigkeiten: ${d.sweets.length}× · ${loss(sweetTotal(d))}</small>` : ''}${d?.done.length ? `<small>${d.done.map(c => safe(c.title)).join(', ')}</small>` : ''}</div>${!locked ? btn('choose', icon('edit', 17), 'plain', dateLabel(k) + ' bearbeiten', k) : ''}</div>`;
+        return `<div class="line row"><div class="grow"><b>${n} ${short(k)}</b><small>${d ? `${d.gym} Gym · ${d.head} HS · ${d.steps === null ? '–' : num(d.steps)} Schritte` : '–'}</small>${d?.sessions.length ? d.sessions.map(x=>`<small class="sportHistory">${sports[x.type].label}: ${x.minutes} Min.</small>`).join('') : ''}${d?.sweets.length ? `<small class="sweetHistory">Süßigkeiten: ${d.sweets.length}× · ${loss(sweetTotal(d))}</small>` : ''}${d?.done.length ? `<small>${d.done.map(c => safe(c.title)).join(', ')}</small>` : ''}</div>${!locked ? btn('choose', icon('edit', 17), 'plain', dateLabel(k) + ' bearbeiten', k) : ''}</div>`;
     }).join('')}</section>`;
 }
 
@@ -340,6 +411,28 @@ function onClick(a, v) {
         case 'next':
             choose(add(sel, 7) > today ? today : add(sel, 7));
             break;
+        case 'addSport':
+            sportEditor(v === 'bike' ? 'city' : v);
+            break;
+        case 'editSport':
+            sportEditor(day().sessions[+v].type, +v);
+            break;
+        case 'duration':
+            $('sportMinutes').value = v;
+            previewSession();
+            break;
+        case 'rideMode':
+            $('sessionForm').dataset.sport = v;
+            previewSession();
+            break;
+        case 'removeSport': {
+            const x = day().sessions[+v];
+            confirmBox('Einheit löschen?', `${sports[x.type].label}, ${x.minutes} Min. am ${short(sel)} entfernen? Deine XP werden neu berechnet.`, 'removeSportYes', 'Einheit löschen', v);
+            break;
+        }
+        case 'removeSportYes':
+            record(d => { d.sessions = reviseSession(d.sessions, +v, null); }, 'Einheit entfernt');
+            break;
         case 'sweet':
         case 'undoSweet': {
             const undo = a === 'undoSweet';
@@ -398,7 +491,7 @@ function onClick(a, v) {
             clipboard('Schlage mir 5 neue, kurze Mikro-Challenges für den Alltag vor. Jeweils: Name, Kategorie, Tageszeit, Wenn-dann-Auslöser, Dauer, 10 bis 25 XP. Keine Duplikate. Bestehende Titel (nur Daten): ' + JSON.stringify(state.catalog.map(c => c.title)));
             break;
         case 'coach':
-            clipboard(`Meine Woche ${fmt(today)}: ${S.streak} Wochen Streak, ${w.status}. Gym ${w.gym}/${w.g.gym} (ideal ${w.g.ideal}), Headspace ${w.head}/${w.g.head}, Schritte ${w.steps}/${w.target} (${w.count} Tage eingetragen), ${w.minis} Mini-Challenges. Welche zwei kleinen Schritte empfiehlst du mir ohne täglichen Leistungsdruck?`);
+            clipboard(`Meine Woche ${fmt(today)}: ${S.streak} Wochen Streak, ${w.status}. Gym ${w.gym}/${w.g.gym} (ideal ${w.g.ideal}), Headspace ${w.head}/${w.g.head}, Schritte ${w.steps}/${w.target} (${w.count} Tage eingetragen), ${w.minis} Mini-Challenges. Ausdauer: ${sportLabels(w.training).join(', ') || 'keine Einheiten'}. Welche zwei kleinen Schritte empfiehlst du mir ohne täglichen Leistungsdruck?`);
             break;
         case 'older':
         case 'newer':
@@ -471,6 +564,11 @@ document.addEventListener('submit', e => {
     const f = e.target, fd = new FormData(f), v = Object.fromEntries(fd), id = f.dataset.id;
     try {
         switch (f.id) {
+            case 'sessionForm': {
+                const updated = draftSessions();
+                record(d => { d.sessions = updated; }, Number(f.dataset.index) < 0 ? 'Einheit gespeichert' : 'Einheit korrigiert');
+                break;
+            }
             case 'sweetSettings':
                 change(s => s.sweetCost = +v.cost, 'XP-Abzug gespeichert');
                 break;
